@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>题目扫描台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2ed;color:#193a34;font:16px/1.6 system-ui,sans-serif}main{max-width:660px;margin:auto;padding:28px 18px}h1{font-size:32px;margin:0 0 16px}section,details{background:white;border-radius:16px;padding:18px;margin:12px 0}button,.button{display:inline-block;background:#116457;color:white;border:0;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;margin:4px 4px 4px 0}button:disabled{opacity:.5}input[type=file]{display:none}textarea{width:100%;padding:10px;font:inherit;border:1px solid #afbeb6;border-radius:8px}video{width:100%;max-height:45vh;background:#102b26}#answer{font-size:22px;font-weight:700;white-space:pre-wrap}p{margin:8px 0}summary{cursor:pointer;font-weight:bold}
+[hidden]{display:none!important}</style>
+<main><h1>题目扫描台</h1>
+<section><video id="video" autoplay muted playsinline hidden></video><button id="camera" hidden>重新启动摄像头</button><button id="stop" hidden>停止</button><label class="button">识别照片<input type="file" accept="image/*" id="photo"></label><p id="status" role="status">将一道题的题干放入画面。</p></section>
+<section aria-live="polite"><small>题库匹配结果</small><p id="question"></p><div id="answer">等待查题</div></section><section><strong id="count"></strong><br><label class="button">导入题库<input id="bank" type="file" accept=".json,.txt"></label><p>TXT 每行一道，题目和答案之间用 Tab 分隔。也支持 JSON 数组，每项包含 question 和 answer。</p><p id="importMsg" role="status"></p></section>
+<details><summary>手动输入题目</summary><textarea id="query" rows="3" placeholder="输入或粘贴题干"></textarea><p aria-live="polite" id="manualResult" style="white-space:pre-wrap;font-weight:700">输入题干后，这里会显示答案。</p></details></main>
+<script>
+const el=id=>document.getElementById(id);
+const norm=s=>s.toLowerCase().replace(/[\s\p{P}]/gu,'');
+let rows=[], stream, epoch=0, workerPromise, pending=Promise.resolve();
+function prepare(data){
+ if(!Array.isArray(data)||!data.length)throw Error('题库为空');
+ return data.map((r,i)=>{
+ if(typeof r?.question!=='string'||typeof r.answer!=='string'||!norm(r.question)||!r.answer.trim())throw Error('第 '+(i+1)+' 条缺少题目或答案');
+ return {question:r.question.trim(),answer:r.answer.trim(),key:norm(r.question)};
+ });
+}
+
+function count(){el('count').textContent='我的题库 · '+rows.length+' 题'}count();
+function show(q,a){el('question').textContent=q;el('answer').textContent=a}
+el('bank').onchange=async e=>{try{
+ const file=e.target.files[0];if(!file)return;
+ const raw=(await file.text()).trim();
+ const next=prepare(raw.startsWith('[')?JSON.parse(raw):raw.split(/\r?\n/).filter(s=>s.trim()).map(s=>{const [question,...a]=s.split('\t');return {question,answer:a.join('\t')}}));
+ await saveBank(next);rows=next;count();show('','等待查题');el('importMsg').textContent='已保存到本浏览器。';startCamera();
+ }catch(err){el('importMsg').textContent='导入失败：'+err.message}finally{e.target.value=''}};
+function match(text){
+ const s=norm(text);const exact=rows.filter(r=>r.key===s);
+ const hits=exact.length?exact:rows.filter(r=>r.key.length>=5&&s.includes(r.key));
+ if(hits.length&&hits.every(r=>r.answer===hits[0].answer))show(hits[0].question,hits[0].answer);
+ else show('',hits.length?'匹配到多个答案，请缩小拍摄范围':'未匹配，请对准完整题干');
+}
+el('query').oninput=()=>{
+ const s=norm(el('query').value);
+ const output=el('manualResult');
+ if(!s){output.textContent='输入题干后，这里会显示答案。';return}
+ const exact=rows.filter(r=>r.key===s);
+ const hits=exact.length?exact:rows.filter(r=>r.key.includes(s));
+ const first=hits[0];
+ if(first&&hits.every(r=>r.key===first.key&&r.answer===first.answer)){
+ output.textContent='答案：'+first.answer+'\n'+first.question;
+ }else if(first){output.textContent=exact.length?'同一题干有多个答案，请核对题库。':'匹配到多条记录，请继续输入题干。'}
+ else{output.textContent='没有找到这道题，请检查题干文字。'}
+};
+async function worker(){
+ if(!window.Tesseract)await new Promise((ok,no)=>{const tag=document.createElement('script');tag.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';tag.onload=ok;tag.onerror=()=>no(Error('识别组件下载失败，请检查网络'));document.head.append(tag)});
+ return Tesseract.createWorker('chi_sim+eng');
+}
+async function scan(input,id){
+ const task=pending.then(async()=>{if(id!==epoch)return;el('status').textContent='正在识别，首次使用需联网加载中文模型…';
+ const w=await(workerPromise??=worker().catch(e=>{workerPromise=null;throw e}));if(id!==epoch)return;
+ const result=await w.recognize(input);if(id===epoch){match(result.data.text);el('status').textContent='识别完成。'}});
+ pending=task.catch(()=>{});await task;
+}
+function halt(){epoch++;stream?.getTracks().forEach(t=>t.stop());stream=null;el('video').srcObject=null;el('video').hidden=true;el('stop').hidden=true;el('camera').hidden=false}
+function ready(){if(rows.length)return true;el('status').textContent='请先导入题库。';return false}
+el('stop').onclick=()=>{halt();el('status').textContent='已停止扫描。'};
+async function startCamera(){if(!ready())return;halt();const id=epoch,v=el('video');el('camera').hidden=true;el('status').textContent='正在打开摄像头，请对准一道题。';el('stop').hidden=false;
+ try{if(!navigator.mediaDevices?.getUserMedia)throw Error('请用 HTTPS 或 localhost 打开页面');
+ const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+ if(id!==epoch){media.getTracks().forEach(t=>t.stop());return}stream=media;v.srcObject=media;v.hidden=false;await v.play();
+ while(epoch===id){const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);await scan(c,id);await new Promise(r=>setTimeout(r,800))}
+ }catch(e){if(id===epoch){halt();el('status').textContent='扫描失败：'+e.message}}};
+el('photo').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!ready())return;halt();const id=epoch;try{await scan(f,id)}catch(err){if(id===epoch)el('status').textContent='照片识别失败：'+err.message}};
+el('camera').onclick=startCamera;window.addEventListener('pagehide',halt);
+const database=new Promise((resolve,reject)=>{
+ const req=indexedDB.open('personal-question-bank',1);
+ req.onupgradeneeded=()=>req.result.createObjectStore('banks');
+ req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+});
+async function saveBank(data){
+ const db=await database;await new Promise((resolve,reject)=>{
+ const tx=db.transaction('banks','readwrite');tx.objectStore('banks').put(data,'current');
+ tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+ });
+}
+window.addEventListener('pageshow',async()=>{
+ try{const db=await database;const saved=await new Promise((resolve,reject)=>{
+ const req=db.transaction('banks').objectStore('banks').get('current');
+ req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+ });if(saved){rows=prepare(saved);count()}startCamera()}
+ catch{el('status').textContent='无法读取手机题库，请允许浏览器存储数据。'}
+});
+
+</script></html>
+
