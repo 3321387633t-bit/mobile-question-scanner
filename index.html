@@ -45,14 +45,37 @@ el('query').oninput=()=>{
  }else if(first){output.textContent=exact.length?'同一题干有多个答案，请核对题库。':'匹配到多条记录，请继续输入题干。'}
  else{output.textContent='没有找到这道题，请检查题干文字。'}
 };
+let activeWorker=null, generation=0;
+function withTimeout(promise,ms,message){
+ let timer;
+ return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms)})]).finally(()=>clearTimeout(timer));
+}
 async function worker(){
- if(!window.Tesseract)await new Promise((ok,no)=>{const tag=document.createElement('script');tag.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';tag.onload=ok;tag.onerror=()=>no(Error('识别组件下载失败，请检查网络'));document.head.append(tag)});
- return Tesseract.createWorker('chi_sim+eng');
+ const token=++generation;
+ if(!window.Tesseract)await withTimeout(new Promise((ok,no)=>{const tag=document.createElement('script');tag.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';tag.onload=ok;tag.onerror=()=>no(Error('无法下载识别组件，请检查网络后重试'));document.head.append(tag)}),25000,'识别组件下载超时，请检查网络后重试');
+ return new Promise((resolve,reject)=>{
+ let timer;
+ function expire(){clearTimeout(timer);timer=setTimeout(()=>reject(Error('模型加载超过 60 秒没有进展。请切换可用网络，再点重新启动摄像头。')),60000)}
+ expire();
+ Tesseract.createWorker('chi_sim+eng',1,{
+
+ logger:m=>{if(token!==generation||activeWorker)return;expire();
+ const label=m.status==='loading language traineddata'?'下载中英文识别模型':m.status==='loading tesseract core'?'加载识别引擎':'初始化识别引擎';
+ el('status').textContent=label+' '+Math.round(100*(m.progress||0))+'%';},
+ errorHandler:e=>{clearTimeout(timer);reject(Error(String(e)))}
+ }).then(w=>{clearTimeout(timer);if(token!==generation){w.terminate();return}activeWorker=w;resolve(w)},e=>{clearTimeout(timer);reject(e)});
+ });
 }
 async function scan(input,id){
- const task=pending.then(async()=>{if(id!==epoch)return;el('status').textContent='正在识别，首次使用需联网加载中文模型…';
- const w=await(workerPromise??=worker().catch(e=>{workerPromise=null;throw e}));if(id!==epoch)return;
- const result=await w.recognize(input);if(id===epoch){match(result.data.text);el('status').textContent='识别完成。'}});
+ const task=pending.then(async()=>{if(id!==epoch)return;
+ try{
+ if(!workerPromise){el('status').textContent='正在连接识别组件…';workerPromise=worker()}
+ const w=await workerPromise;if(id!==epoch)return;
+ el('status').textContent='正在识别当前画面…';
+ const result=await withTimeout(w.recognize(input),45000,'当前画面识别超时，请重试');
+ if(id===epoch){match(result.data.text);el('status').textContent='识别完成。'}
+ }catch(e){generation++;activeWorker?.terminate();activeWorker=null;workerPromise=null;throw e}
+ });
  pending=task.catch(()=>{});await task;
 }
 function halt(){epoch++;stream?.getTracks().forEach(t=>t.stop());stream=null;el('video').srcObject=null;el('video').hidden=true;el('stop').hidden=true;el('camera').hidden=false}
