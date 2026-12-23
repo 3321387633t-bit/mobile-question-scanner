@@ -2,10 +2,11 @@
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>题目扫描台</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eef2ed;color:#193a34;font:16px/1.6 system-ui,sans-serif}main{max-width:660px;margin:auto;padding:28px 18px}h1{font-size:32px;margin:0 0 16px}section,details{background:white;border-radius:16px;padding:18px;margin:12px 0}button,.button{display:inline-block;background:#116457;color:white;border:0;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;margin:4px 4px 4px 0}button:disabled{opacity:.5}input[type=file]{display:none}textarea{width:100%;padding:10px;font:inherit;border:1px solid #afbeb6;border-radius:8px}video{width:100%;max-height:45vh;background:#102b26}#answer{font-size:22px;font-weight:700;white-space:pre-wrap}p{margin:8px 0}summary{cursor:pointer;font-weight:bold}
-[hidden]{display:none!important}body.live{background:#10202b;color:white}body.live main{padding:0}body.live h1,body.live main>details,body.live main>section:nth-of-type(3),body.live .button{display:none}body.live video{position:fixed;inset:0;width:100%;height:100%;max-height:none;object-fit:cover}body.live main>section:first-of-type{background:none;margin:0;padding:0}#frame{display:none}body.live #frame{display:block;position:fixed;top:19%;height:30%;left:5%;width:90%;border:2px solid #78ecdf;border-radius:14px;box-shadow:0 0 0 150vmax #07172350;pointer-events:none}body.live #stop{position:fixed;top:3%;left:5%;background:#152834e8}body.live #status{position:fixed;top:8%;left:5%;max-width:90%;padding:4px 10px;background:#152834cf;border-radius:8px}body.live #result{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:4%;width:92%;max-height:45%;overflow:auto;margin:0;border:1px solid #4f6b79;background:#112636f5;color:#f2f7fa}body.live #answer{color:#88f3e5;font-size:clamp(21px,5vw,32px)}#lock{float:right;font-size:14px}#readText{overflow-wrap:anywhere}#result details{background:transparent;padding:0;font-size:14px;margin:8px 0}#result summary{opacity:.8}</style>
+[hidden]{display:none!important}body.live{background:#10202b;color:white}body.live main{padding:0}body.live h1,body.live main>details,body.live main>section:nth-of-type(3),body.live .button{display:none}body.live video{position:fixed;inset:0;width:100%;height:100%;max-height:none;object-fit:cover}body.live main>section:first-of-type{background:none;margin:0;padding:0}#frame{display:none}body.live #frame{display:block;position:fixed;top:19%;height:30%;left:5%;width:90%;border:2px solid #78ecdf;border-radius:14px;box-shadow:0 0 0 150vmax #07172350;pointer-events:none}body.live #stop{position:fixed;top:3%;left:5%;background:#152834e8}body.live #status{position:fixed;top:8%;left:5%;max-width:90%;padding:4px 10px;background:#152834cf;border-radius:8px}body.live #result{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:4%;width:92%;max-height:45%;overflow:auto;margin:0;border:1px solid #4f6b79;background:#112636f5;color:#f2f7fa}body.live #answer{color:#88f3e5;font-size:clamp(21px,5vw,32px)}#lock{float:right;font-size:14px}#readText{overflow-wrap:anywhere}#result details{background:transparent;padding:0;font-size:14px;margin:8px 0}#result summary{opacity:.8}#deck{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}#deck article{flex:0 0 90%;scroll-snap-align:start;max-height:32dvh;overflow:auto;padding:12px;background:#143344;color:white;border-radius:10px}#deck article:only-child{flex-basis:100%}#deck strong,#deck .correct{color:#99f5cb;font-weight:bold}body.live #frame{top:14%;height:42%}body.live #result{padding:12px}#deck p{margin:.4em 0}
+</style>
 <main><h1>题目扫描台</h1>
 <section><video id="video" autoplay muted playsinline hidden></video><div id="frame" aria-hidden="true"></div><button id="camera" hidden>重新启动摄像头</button><button id="stop" hidden>退出扫描</button><label class="button">识别照片<input type="file" accept="image/*" id="photo"></label><p id="status" role="status">将一道题的题干放入画面。</p></section>
-<section id="result" aria-live="polite"><button id="lock" hidden>锁定答案</button><small>题库答案</small><div id="answer">等待查题</div><p id="question"></p><details><summary>镜头识别到的文字</summary><p id="readText"></p></details></section><section><strong id="count"></strong><br><label class="button">导入题库<input id="bank" type="file" accept=".json,.txt"></label><p>TXT 每行一道，题目和答案之间用 Tab 分隔。也支持 JSON 数组，每项包含 question 和 answer。</p><p id="importMsg" role="status"></p></section>
+<section id="result" aria-live="polite"><button id="lock" hidden>锁定答案</button><small>题库答案</small><div id="answer">等待查题</div><p id="question"></p><div id="deck"></div><details><summary>镜头识别到的文字</summary><p id="readText"></p></details></section><section><strong id="count"></strong><br><label class="button">导入题库<input id="bank" type="file" accept=".json,.txt"></label><p>TXT 每行一道，题目和答案之间用 Tab 分隔。也支持 JSON 数组，每项包含 question 和 answer。</p><p id="importMsg" role="status"></p></section>
 <details><summary>手动输入题目</summary><textarea id="query" rows="3" placeholder="输入或粘贴题干"></textarea><p aria-live="polite" id="manualResult" style="white-space:pre-wrap;font-weight:700">输入题干后，这里会显示答案。</p></details></main>
 <script>
 const el=id=>document.getElementById(id);
@@ -15,7 +16,7 @@ function prepare(data){
  if(!Array.isArray(data)||!data.length)throw Error('题库为空');
  return data.map((r,i)=>{
  if(typeof r?.question!=='string'||typeof r.answer!=='string'||!norm(r.question)||!r.answer.trim())throw Error('第 '+(i+1)+' 条缺少题目或答案');
- return {question:r.question.trim(),answer:r.answer.trim(),key:norm(r.question)};
+ return {question:r.question.trim(),answer:r.answer.trim(),options:Array.isArray(r.options)?r.options.filter(x=>typeof x==="string"):[],correct:String(r.correct||""),key:norm(r.question)};
  });
 }
 
@@ -27,50 +28,83 @@ el('bank').onchange=async e=>{try{
  const file=e.target.files[0];if(!file)return;
  const raw=(await file.text()).trim();
  const next=prepare(raw.startsWith('[')?JSON.parse(raw):raw.split(/\r?\n/).filter(s=>s.trim()).map(s=>{const [question,...a]=s.split('\t');return {question,answer:a.join('\t')}}));
- await saveBank(next);navigator.storage?.persist?.().catch(()=>{});rows=next;count();show('','等待查题');el('importMsg').textContent='已保存到本浏览器。';startCamera();
+ await saveBank(next);navigator.storage?.persist?.().catch(()=>{});rows=next;count();show('','等待查题');deckKey='';el('deck').replaceChildren();el('importMsg').textContent='已保存到本浏览器。';startCamera();
  }catch(err){el('importMsg').textContent='导入失败：'+err.message}finally{e.target.value=''}};
-let indexedRows, postings;
-function pairs(s){
- const result=new Set();
- for(let i=1;i<s.length;i++)result.add(s.slice(i-1,i+1));
- return result;
+let sourceRows,questionIndex,optionIndex,optionKeys,distinct,deckKey='';
+function grams(s){
+ const out=new Set();
+ for(let i=0;i+4<=s.length;i++)out.add(s.slice(i,i+4));
+ return out;
 }
-function near(s){
- if(s.length<10)return [];
- if(indexedRows!==rows){
-   postings=new Map();
-   rows.forEach((r,i)=>{
-     const grams=pairs(r.key);r.gramCount=grams.size;
-     for(const g of grams){if(!postings.has(g))postings.set(g,[]);postings.get(g).push(i)}
-   });indexedRows=rows;
- }
- const grams=pairs(s),counts=new Map();
- for(const g of grams)for(const i of postings.get(g)||[])counts.set(i,(counts.get(i)||0)+1);
- const ranked=[];
+function indexRows(){
+ if(rows===sourceRows)return;
+ questionIndex=new Map();optionIndex=new Map();optionKeys=[];distinct=[];
+ rows.forEach((r,i)=>{
+   const tokens=grams(r.key);distinct[i]=tokens.size;
+   for(const token of tokens){if(!questionIndex.has(token))questionIndex.set(token,[]);questionIndex.get(token).push(i)}
+   const labels=r.options.length?r.options:[r.answer];
+   for(const label of labels){
+     const key=norm(label.replace(/^[A-H]\s*[-、.．：:]/,''));
+     if(key.length<2)continue;
+     if(!optionIndex.has(key)){optionIndex.set(key,new Set());optionKeys.push(key)}
+     optionIndex.get(key).add(i);
+   }
+ });sourceRows=rows;
+}
+function results(text){
+ indexRows();
+ const s=norm(text),counts=new Map(),hits=new Map();
+ for(const token of grams(s))for(const i of questionIndex.get(token)||[])counts.set(i,(counts.get(i)||0)+1);
+ const fuzzy=[];
  for(const [i,n] of counts){
-   const r=rows[i],coverage=n/r.gramCount;
-   if(n<8||coverage<0.55)continue;
-   const score=2*n/(grams.size+r.gramCount);
-   ranked.push({r,score});
+   const key=rows[i].key,pos=s.indexOf(key);
+   if(pos>=0){hits.set(i,{i,pos,mode:'题干匹配'});continue}
+   if(n>=6&&n/distinct[i]>=0.68){
+     const anchor=[...grams(key)].find(x=>s.includes(x));
+     const pos=s.indexOf(anchor);fuzzy.push({i,pos,score:n/distinct[i],mode:'相似题干，请核对'});
+   }
  }
- ranked.sort((a,b)=>b.score-a.score);
- return ranked;
+ const anchors=[...hits.values()];
+ fuzzy.sort((a,b)=>b.score-a.score);
+ for(const f of fuzzy){
+   if(anchors.some(x=>Math.abs(x.pos-f.pos)<Math.min(24,rows[f.i].key.length/2)))continue;
+   if(fuzzy.some(x=>x.i!==f.i&&Math.abs(x.pos-f.pos)<12&&x.score>=f.score-.08&&rows[x.i].answer!==rows[f.i].answer))continue;
+   anchors.push(f);hits.set(f.i,f);
+ }
+ const votes=new Map();
+ for(const key of optionKeys){
+   const pos=s.indexOf(key);if(pos<0)continue;
+   const ids=optionIndex.get(key);
+   if(ids.size>60)continue;
+   for(const i of ids){
+     const v=votes.get(i)||{n:0,unique:false,pos};v.n++;v.unique||=ids.size===1&&key.length>=5;votes.set(i,v);
+   }
+ }
+ for(const [i,v] of votes)if(!hits.has(i)&&(v.unique||v.n>=3))hits.set(i,{i,pos:v.pos,mode:'选项文字匹配，请核对'});
+ if(!hits.size&&s.length)rows.forEach((r,i)=>{if(r.key===s)hits.set(i,{i,pos:0,mode:'题干匹配'})});
+ return [...hits.values()].sort((a,b)=>a.pos-b.pos);
 }
 function match(text){
- el('readText').textContent=text.trim().slice(0,420)||'没有读到文字，请靠近题目并保持镜头稳定。';
- const s=norm(text);
- const exact=rows.filter(r=>r.key===s);
- const hits=exact.length?exact:rows.filter(r=>r.key.length>=5&&s.includes(r.key));
- if(hits.length){
-   if(hits.every(r=>r.answer===hits[0].answer))show(hits[0].question,hits[0].answer);
-   else show('','读到了多个答案，请只拍一道题。');
-   return;
- }
- const ranked=near(s),first=ranked[0];
- if(!first||first.score<0.73){show('','未找到可靠匹配，请看下方识别文字，尽量只拍题干。');return}
- const rival=ranked.find(x=>x.r.answer!==first.r.answer);
- if(rival&&first.score-rival.score<0.09){show('','有多道相似题，请补全题干，特别是数字和否定词。');return}
- show('相似题，请核对：'+first.r.question,first.r.answer);
+ if(locked)return;
+ el('readText').textContent=text.trim().slice(0,700)||'没有读到文字';
+ const matches=results(text),signature=matches.map(x=>x.i+'/'+x.mode).join(',');
+ if(!matches.length){deckKey='';el('deck').replaceChildren();show('','请对准表格中的题干或有辨识度的选项文字');return}
+ show('','识别到 '+matches.length+' 题'+(matches.length>1?' · 左右滑动查看':''));
+ el('lock').hidden=!stream;
+ if(deckKey===signature)return;
+ deckKey=signature;
+ const deck=el('deck'),active=deck.children[Math.round(deck.scrollLeft/(deck.firstElementChild?.offsetWidth+10||1))]?.dataset.row;
+ const cards=matches.map((m,index)=>{
+   const r=rows[m.i],card=document.createElement('article');card.dataset.row=String(m.i);
+   function line(tag,value,cls){const n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;card.append(n)}
+   line('small',(index+1)+' / '+matches.length+' · '+m.mode);
+   line('p','答案：'+r.answer,'correct');line('p',r.question);
+   for(const option of r.options){const letter=option.match(/^([A-H])\s*[-、.．]/)?.[1];
+     line('p',option,letter&&/^[A-H]+$/.test(r.correct)&&r.correct.includes(letter)?'correct':'')}
+   return card;
+ });deck.replaceChildren(...cards);
+ const retained=cards.find(c=>c.dataset.row===active);
+ deck.scrollLeft=retained?retained.offsetLeft-cards[0].offsetLeft:0;
 }
 el('query').oninput=()=>{
  const s=norm(el('query').value);
@@ -130,7 +164,7 @@ async function startCamera(){if(!ready())return;halt();const id=epoch,v=el('vide
  const sx=(fr.left-vr.left+(v.videoWidth*scale-vr.width)/2)/scale;
  const sy=(fr.top-vr.top+(v.videoHeight*scale-vr.height)/2)/scale;
  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(fr.width/scale));c.height=Math.max(1,Math.round(fr.height/scale));
- c.getContext('2d').drawImage(v,sx,sy,fr.width/scale,fr.height/scale,0,0,c.width,c.height);await scan(c,id);await new Promise(r=>setTimeout(r,800))}
+ c.getContext('2d').drawImage(v,sx,sy,fr.width/scale,fr.height/scale,0,0,c.width,c.height);await scan(c,id);await new Promise(r=>setTimeout(r,120))}
  }catch(e){if(id===epoch){halt();el('status').textContent='扫描失败：'+e.message}}};
 el('photo').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!ready())return;halt();const id=epoch;try{await scan(f,id)}catch(err){if(id===epoch)el('status').textContent='照片识别失败：'+err.message}};
 el('camera').onclick=startCamera;window.addEventListener('pagehide',halt);
