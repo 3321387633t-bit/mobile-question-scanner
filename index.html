@@ -2,10 +2,10 @@
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>题目扫描台</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eef2ed;color:#193a34;font:16px/1.6 system-ui,sans-serif}main{max-width:660px;margin:auto;padding:28px 18px}h1{font-size:32px;margin:0 0 16px}section,details{background:white;border-radius:16px;padding:18px;margin:12px 0}button,.button{display:inline-block;background:#116457;color:white;border:0;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;margin:4px 4px 4px 0}button:disabled{opacity:.5}input[type=file]{display:none}textarea{width:100%;padding:10px;font:inherit;border:1px solid #afbeb6;border-radius:8px}video{width:100%;max-height:45vh;background:#102b26}#answer{font-size:22px;font-weight:700;white-space:pre-wrap}p{margin:8px 0}summary{cursor:pointer;font-weight:bold}
-[hidden]{display:none!important}</style>
+[hidden]{display:none!important}body.live{background:#10202b;color:white}body.live main{padding:0}body.live h1,body.live main>details,body.live main>section:nth-of-type(3),body.live .button{display:none}body.live video{position:fixed;inset:0;width:100%;height:100%;max-height:none;object-fit:cover}body.live main>section:first-of-type{background:none;margin:0;padding:0}#frame{display:none}body.live #frame{display:block;position:fixed;top:19%;height:30%;left:5%;width:90%;border:2px solid #78ecdf;border-radius:14px;box-shadow:0 0 0 150vmax #07172350;pointer-events:none}body.live #stop{position:fixed;top:3%;left:5%;background:#152834e8}body.live #status{position:fixed;top:8%;left:5%;max-width:90%;padding:4px 10px;background:#152834cf;border-radius:8px}body.live #result{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:4%;width:92%;max-height:45%;overflow:auto;margin:0;border:1px solid #4f6b79;background:#112636f5;color:#f2f7fa}body.live #answer{color:#88f3e5;font-size:clamp(21px,5vw,32px)}#lock{float:right;font-size:14px}#readText{overflow-wrap:anywhere}#result details{background:transparent;padding:0;font-size:14px;margin:8px 0}#result summary{opacity:.8}</style>
 <main><h1>题目扫描台</h1>
-<section><video id="video" autoplay muted playsinline hidden></video><button id="camera" hidden>重新启动摄像头</button><button id="stop" hidden>停止</button><label class="button">识别照片<input type="file" accept="image/*" id="photo"></label><p id="status" role="status">将一道题的题干放入画面。</p></section>
-<section aria-live="polite"><small>题库匹配结果</small><p id="question"></p><div id="answer">等待查题</div><small>镜头识别到的文字</small><p id="readText"></p></section><section><strong id="count"></strong><br><label class="button">导入题库<input id="bank" type="file" accept=".json,.txt"></label><p>TXT 每行一道，题目和答案之间用 Tab 分隔。也支持 JSON 数组，每项包含 question 和 answer。</p><p id="importMsg" role="status"></p></section>
+<section><video id="video" autoplay muted playsinline hidden></video><div id="frame" aria-hidden="true"></div><button id="camera" hidden>重新启动摄像头</button><button id="stop" hidden>退出扫描</button><label class="button">识别照片<input type="file" accept="image/*" id="photo"></label><p id="status" role="status">将一道题的题干放入画面。</p></section>
+<section id="result" aria-live="polite"><button id="lock" hidden>锁定答案</button><small>题库答案</small><div id="answer">等待查题</div><p id="question"></p><details><summary>镜头识别到的文字</summary><p id="readText"></p></details></section><section><strong id="count"></strong><br><label class="button">导入题库<input id="bank" type="file" accept=".json,.txt"></label><p>TXT 每行一道，题目和答案之间用 Tab 分隔。也支持 JSON 数组，每项包含 question 和 answer。</p><p id="importMsg" role="status"></p></section>
 <details><summary>手动输入题目</summary><textarea id="query" rows="3" placeholder="输入或粘贴题干"></textarea><p aria-live="polite" id="manualResult" style="white-space:pre-wrap;font-weight:700">输入题干后，这里会显示答案。</p></details></main>
 <script>
 const el=id=>document.getElementById(id);
@@ -20,7 +20,9 @@ function prepare(data){
 }
 
 function count(){el('count').textContent='我的题库 · '+rows.length+' 题'}count();
-function show(q,a){el('question').textContent=q;el('answer').textContent=a}
+let locked=false;
+el('lock').onclick=()=>{locked=!locked;el('lock').textContent=locked?'继续扫描':'锁定答案'};
+function show(q,a){if(locked)return;el('lock').hidden=!q||!stream;el('question').textContent=q;el('answer').textContent=a}
 el('bank').onchange=async e=>{try{
  const file=e.target.files[0];if(!file)return;
  const raw=(await file.text()).trim();
@@ -115,14 +117,20 @@ async function scan(input,id){
  });
  pending=task.catch(()=>{});await task;
 }
-function halt(){epoch++;stream?.getTracks().forEach(t=>t.stop());stream=null;el('video').srcObject=null;el('video').hidden=true;el('stop').hidden=true;el('camera').hidden=false}
+function halt(){document.body.classList.remove('live');locked=false;el('lock').hidden=true;el('lock').textContent='锁定答案';epoch++;stream?.getTracks().forEach(t=>t.stop());stream=null;el('video').srcObject=null;el('video').hidden=true;el('stop').hidden=true;el('camera').hidden=false}
 function ready(){if(rows.length)return true;el('status').textContent='请先导入题库。';return false}
 el('stop').onclick=()=>{halt();el('status').textContent='已停止扫描。'};
 async function startCamera(){if(!ready())return;halt();const id=epoch,v=el('video');el('camera').hidden=true;el('status').textContent='正在打开摄像头，请对准一道题。';el('stop').hidden=false;
  try{if(!navigator.mediaDevices?.getUserMedia)throw Error('请用 HTTPS 或 localhost 打开页面');
  const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
- if(id!==epoch){media.getTracks().forEach(t=>t.stop());return}stream=media;v.srcObject=media;v.hidden=false;await v.play();
- while(epoch===id){const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);await scan(c,id);await new Promise(r=>setTimeout(r,800))}
+ if(id!==epoch){media.getTracks().forEach(t=>t.stop());return}stream=media;v.srcObject=media;v.hidden=false;await v.play();if(id!==epoch)return;document.body.classList.add('live');
+ while(epoch===id){if(locked){await new Promise(r=>setTimeout(r,200));continue}
+ const vr=v.getBoundingClientRect(),fr=el('frame').getBoundingClientRect();
+ const scale=Math.max(vr.width/v.videoWidth,vr.height/v.videoHeight);
+ const sx=(fr.left-vr.left+(v.videoWidth*scale-vr.width)/2)/scale;
+ const sy=(fr.top-vr.top+(v.videoHeight*scale-vr.height)/2)/scale;
+ const c=document.createElement('canvas');c.width=Math.max(1,Math.round(fr.width/scale));c.height=Math.max(1,Math.round(fr.height/scale));
+ c.getContext('2d').drawImage(v,sx,sy,fr.width/scale,fr.height/scale,0,0,c.width,c.height);await scan(c,id);await new Promise(r=>setTimeout(r,800))}
  }catch(e){if(id===epoch){halt();el('status').textContent='扫描失败：'+e.message}}};
 el('photo').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!ready())return;halt();const id=epoch;try{await scan(f,id)}catch(err){if(id===epoch)el('status').textContent='照片识别失败：'+err.message}};
 el('camera').onclick=startCamera;window.addEventListener('pagehide',halt);
